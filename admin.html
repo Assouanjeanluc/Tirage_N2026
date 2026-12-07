@@ -1,12 +1,163 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6f5f0"><title>Tirage Noel - Administration</title><style>
-:root{color-scheme:light;--ink:#20231f;--muted:#73776f;--card:#fffefa;--green:#245b48;--line:#e8e6de}
-*{box-sizing:border-box}body{margin:0;background:#071522 url("image.png") center/cover fixed;color:white;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}.wrap{width:min(100% - 32px,820px);margin:auto;padding:48px 0}.intro{color:#f0eee8;margin:14px 0 28px}.card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,5vw,34px);box-shadow:0 12px 36px #0005;margin:20px 0}.card h2{margin:0 0 6px}.hint,.note,.progress{color:var(--muted);font-size:.9rem}input,select{width:100%;border:1px solid #d9d8cf;border-radius:12px;background:white;padding:13px 14px;font:inherit;color:var(--ink)}label{display:block}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:15px}.button{border:0;border-radius:999px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}.button:disabled{opacity:.45;cursor:not-allowed}.primary{background:var(--green);color:white}.secondary{background:#eeeee7;color:var(--ink)}.hidden{display:none!important}.error{color:#a33131;font-size:.9rem}.player-line{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}.result{border-radius:15px;background:#eef4ee;padding:22px;text-align:center;margin-top:18px}.result small{display:block;color:var(--muted)}.result strong{font-size:clamp(1.7rem,5vw,2.5rem);color:var(--green)}.badge{display:inline-block;background:#f3ebd8;color:#785719;padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:700}li{padding:4px 0}.foot{text-align:center;color:#f0eee8;font-size:.82rem}@media(max-width:520px){.wrap{padding-top:30px}.player-line{grid-template-columns:1fr}.player-line .button{width:100%}}
-</style></head><body><main class="wrap"><h1>Administration</h1><p class="intro">G&eacute;rez les participants et ouvrez le jeu quand la liste d&eacute;finitive est pr&ecirc;te.</p><section class="card"><div id="gate"><h2>Acc&egrave;s administrateur</h2><p class="hint">Au premier acc&egrave;s, choisissez le mot de passe administrateur.</p><label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label><div class="row"><button id="login" class="button primary">Acc&eacute;der</button></div><p id="error" class="error hidden"></p></div><div id="panel" class="hidden"><h2>Liste d&eacute;finitive</h2><p class="hint">Ajoutez les participants puis ouvrez le jeu. La liste ne pourra plus &ecirc;tre modifi&eacute;e pendant la partie.</p><div class="player-line"><label>Nom du participant<input id="name" type="text" placeholder="Ex. : Amine"></label><button id="add" class="button secondary">Ajouter</button></div><ul id="list"></ul><span class="badge" id="count">0 participant</span><p id="listError" class="error hidden"></p><div class="row"><button id="open" class="button primary" disabled>Ouvrir le jeu</button><button id="logout" class="button secondary">Fermer l'administration</button></div><p class="note">Une nouvelle partie remplace la pr&eacute;c&eacute;dente et r&eacute;initialise les tirages.</p></div></section><p class="foot"><a href="index.html">Ouvrir la page des participants</a></p></main><script>
-const $=id=>document.getElementById(id),hashKey='tirage-admin-hash-v1',gameKey='tirage-current-game-v1';let names=[],unlocked=false;
-async function hash(s){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function render(){const ul=$('list');ul.replaceChildren();names.forEach((n,i)=>{const li=document.createElement('li');li.append(document.createTextNode(n+' '));const b=document.createElement('button');b.textContent='Supprimer';b.className='button secondary';b.onclick=()=>{names.splice(i,1);render()};li.append(b);ul.append(li)});$('count').textContent=names.length+' participant(s)';$('open').disabled=names.length<2}
-$('login').onclick=async()=>{const value=$('password').value,stored=localStorage.getItem(hashKey);if(!value){$('error').textContent='Saisissez un mot de passe.';$('error').classList.remove('hidden');return}if(stored&&await hash(value)!==stored){$('error').textContent='Mot de passe incorrect.';$('error').classList.remove('hidden');return}if(!stored)localStorage.setItem(hashKey,await hash(value));unlocked=true;$('gate').classList.add('hidden');$('panel').classList.remove('hidden')};
-$('add').onclick=()=>{const n=$('name').value.trim().replace(/\s+/g,' ');if(!n)return;if(names.some(x=>x.toLocaleLowerCase('fr')===n.toLocaleLowerCase('fr'))){$('listError').textContent='Ce nom est d\u00e9j\u00e0 dans la liste.';$('listError').classList.remove('hidden');return}names.push(n);$('name').value='';$('listError').classList.add('hidden');render()};$('name').onkeydown=e=>{if(e.key==='Enter')$('add').click()};
-function rand(max){const a=new Uint32Array(1),limit=Math.floor(4294967296/max)*max;do{crypto.getRandomValues(a)}while(a[0]>=limit);return a[0]%max}function shuffle(a){const x=[...a];for(let i=x.length-1;i>0;i--){const j=rand(i+1);[x[i],x[j]]=[x[j],x[i]]}return x}
-$('open').onclick=()=>{if(!unlocked||names.length<2)return;let recipients;do{recipients=shuffle(names)}while(recipients.some((n,i)=>n===names[i]));const assignments=Object.fromEntries(names.map((n,i)=>[n,recipients[i]]));localStorage.setItem(gameKey,JSON.stringify({participants:names,assignments,revealed:[]}));$('open').textContent='Jeu ouvert';$('open').disabled=true};$('logout').onclick=()=>{unlocked=false;$('password').value='';$('panel').classList.add('hidden');$('gate').classList.remove('hidden')};render();
-</script></body></html>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>Tirage Noel - Administration</title>
+  <style>
+    :root{color-scheme:light;--ink:#20231f;--muted:#73776f;--card:#fffefa;--green:#245b48;--line:#e8e6de}
+    *{box-sizing:border-box}body{margin:0;background:#071522 url("image.png") center/cover fixed;color:white;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}.wrap{width:min(100% - 32px,820px);margin:auto;padding:48px 0}.intro{color:#f0eee8;margin:14px 0 28px}.card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,5vw,34px);box-shadow:0 12px 36px #0005;margin:20px 0}.card h2{margin:0 0 6px}.hint,.note,.progress{color:var(--muted);font-size:.9rem}input{width:100%;border:1px solid #d9d8cf;border-radius:12px;background:white;padding:13px 14px;font:inherit;color:var(--ink)}label{display:block;margin:12px 0}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:15px}.button{border:0;border-radius:999px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}.button:disabled{opacity:.45;cursor:not-allowed}.primary{background:var(--green);color:white}.secondary{background:#eeeee7;color:var(--ink)}.hidden{display:none!important}.error{color:#a33131;font-size:.9rem}.foot{text-align:center;color:#f0eee8;font-size:.82rem}.foot a{color:white}.participant{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:9px 0}.participant .button{padding:7px 12px;font-size:.9rem}.code-box{background:#eef4ee;border-radius:12px;padding:14px;margin-top:14px}.code-box code{font-size:1.15rem;font-weight:700;letter-spacing:.08em;overflow-wrap:anywhere}.badge{display:inline-block;background:#f3ebd8;color:#785719;padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:700}@media(max-width:520px){.wrap{padding-top:30px}.row .button{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Administration</h1>
+    <p class="intro">Créez le compte administrateur, ajoutez les participants, puis ouvrez le tirage. Les données sont partagées en ligne.</p>
+    <section class="card">
+      <div id="setup" class="hidden">
+        <h2>Créer le compte administrateur</h2>
+        <p class="hint">Saisissez le code de configuration fourni dans les variables du service Render, puis choisissez un mot de passe d'au moins 10 caractères.</p>
+        <label>Code de configuration<input id="setupKey" type="password" autocomplete="off"></label>
+        <label>Mot de passe administrateur<input id="setupPassword" type="password" autocomplete="new-password"></label>
+        <div class="row"><button id="createAdmin" class="button primary">Créer le compte</button></div>
+      </div>
+      <div id="login" class="hidden">
+        <h2>Accès administrateur</h2>
+        <label>Mot de passe<input id="password" type="password" autocomplete="current-password"></label>
+        <div class="row"><button id="loginButton" class="button primary">Accéder</button></div>
+      </div>
+      <div id="panel" class="hidden">
+        <h2>Liste des participants</h2>
+        <p class="hint">Chaque personne reçoit un code individuel. Remettez le code correspondant en privé; il ne sera affiché qu'à sa création.</p>
+        <div class="row"><label style="flex:1;margin:0">Nom du participant<input id="name" type="text" maxlength="80" placeholder="Ex. : Amine"></label><button id="add" class="button secondary">Ajouter</button></div>
+        <div id="newCode" class="code-box hidden" aria-live="polite"></div>
+        <div id="list"></div>
+        <p><span class="badge" id="count">0 participant</span></p>
+        <p id="listError" class="error hidden"></p>
+        <div class="row"><button id="open" class="button primary" disabled>Ouvrir le jeu</button><button id="newGame" class="button secondary hidden">Préparer une nouvelle partie</button><button id="logout" class="button secondary">Fermer l'administration</button></div>
+        <p class="note">Après l'ouverture, la liste est verrouillée. Partagez le lien principal du site avec les participants.</p>
+      </div>
+      <p id="error" class="error hidden" aria-live="polite"></p>
+    </section>
+    <p class="foot"><a href="index.html">Ouvrir la page des participants</a></p>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const tokenKey = 'tirage-admin-session';
+    let token = sessionStorage.getItem(tokenKey) || '';
+    let gameOpen = false;
+    async function api(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) };
+      const response = await fetch(url, { ...options, headers });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Une erreur est survenue.');
+      return body;
+    }
+    function showError(message, id = 'error') {
+      $(id).textContent = message;
+      $(id).classList.remove('hidden');
+    }
+    function setToken(value) {
+      token = value;
+      sessionStorage.setItem(tokenKey, token);
+    }
+    async function showPanel() {
+      $('setup').classList.add('hidden');
+      $('login').classList.add('hidden');
+      $('panel').classList.remove('hidden');
+      await refreshGame();
+    }
+    async function refreshGame() {
+      const state = await api('/api/admin/game');
+      gameOpen = state.gameOpen;
+      const list = $('list');
+      list.replaceChildren();
+      state.participants.forEach((participant) => {
+        const row = document.createElement('div');
+        row.className = 'participant';
+        const label = document.createElement('span');
+        label.textContent = `${participant.name}${participant.revealed ? ' · tirage révélé' : ''}`;
+        row.append(label);
+        if (!gameOpen) {
+          const remove = document.createElement('button');
+          remove.className = 'button secondary';
+          remove.textContent = 'Supprimer';
+          remove.onclick = async () => {
+            try { await api(`/api/admin/participants/${participant.id}`, { method: 'DELETE' }); await refreshGame(); }
+            catch (error) { showError(error.message, 'listError'); }
+          };
+          row.append(remove);
+        }
+        list.append(row);
+      });
+      $('count').textContent = `${state.participants.length} participant(s) · ${state.participants.filter((p) => p.revealed).length} tirage(s) révélé(s)`;
+      $('open').classList.toggle('hidden', gameOpen);
+      $('open').disabled = state.participants.length < 2;
+      $('newGame').classList.toggle('hidden', !gameOpen);
+      $('name').disabled = gameOpen;
+      $('add').disabled = gameOpen;
+    }
+    async function checkStatus() {
+      try {
+        const status = await api('/api/status');
+        if (!status.adminConfigured) $('setup').classList.remove('hidden');
+        else if (token) {
+          try { await showPanel(); }
+          catch { sessionStorage.removeItem(tokenKey); token = ''; $('login').classList.remove('hidden'); }
+        } else $('login').classList.remove('hidden');
+      } catch (error) { showError(`Serveur indisponible : ${error.message}`); }
+    }
+    $('createAdmin').onclick = async () => {
+      $('error').classList.add('hidden');
+      try {
+        const result = await api('/api/admin/setup', { method: 'POST', body: JSON.stringify({ setupKey: $('setupKey').value, password: $('setupPassword').value }) });
+        setToken(result.token);
+        await showPanel();
+      } catch (error) { showError(error.message); }
+    };
+    $('loginButton').onclick = async () => {
+      $('error').classList.add('hidden');
+      try {
+        const result = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('password').value }) });
+        setToken(result.token);
+        $('password').value = '';
+        await showPanel();
+      } catch (error) { showError(error.message); }
+    };
+    $('add').onclick = async () => {
+      $('listError').classList.add('hidden');
+      $('newCode').classList.add('hidden');
+      try {
+        const result = await api('/api/admin/participants', { method: 'POST', body: JSON.stringify({ name: $('name').value }) });
+        $('name').value = '';
+        $('newCode').replaceChildren();
+        const title = document.createElement('strong');
+        title.textContent = `Code à remettre à ${result.participant.name} : `;
+        const code = document.createElement('code');
+        code.textContent = result.accessCode;
+        const copy = document.createElement('button');
+        copy.className = 'button secondary';
+        copy.textContent = 'Copier le code';
+        copy.onclick = async () => { await navigator.clipboard.writeText(result.accessCode); copy.textContent = 'Copié'; };
+        $('newCode').append(title, document.createElement('br'), code, document.createElement('br'), copy);
+        $('newCode').classList.remove('hidden');
+        await refreshGame();
+      } catch (error) { showError(error.message, 'listError'); }
+    };
+    $('name').onkeydown = (event) => { if (event.key === 'Enter') $('add').click(); };
+    $('open').onclick = async () => {
+      $('listError').classList.add('hidden');
+      try { await api('/api/admin/start', { method: 'POST' }); await refreshGame(); }
+      catch (error) { showError(error.message, 'listError'); }
+    };
+    $('newGame').onclick = async () => {
+      if (!confirm('Cette action efface la partie et tous les codes participants. Continuer ?')) return;
+      try { await api('/api/admin/reset', { method: 'POST' }); $('newCode').classList.add('hidden'); await refreshGame(); }
+      catch (error) { showError(error.message, 'listError'); }
+    };
+    $('logout').onclick = () => { sessionStorage.removeItem(tokenKey); token = ''; $('panel').classList.add('hidden'); $('login').classList.remove('hidden'); };
+    checkStatus();
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: tirage-noel-2026
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tirage-noel-db
+          property: connectionString
+      - key: ADMIN_SETUP_KEY
+        generateValue: true
+      - key: ADMIN_TOKEN_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+
+databases:
+  - name: tirage-noel-db
+    databaseName: tirage_noel
+    user: tirage_noel
+    plan: free
+    region: frankfurt
+    region: frankfurt
